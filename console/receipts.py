@@ -20,8 +20,7 @@ def initialize_received_receipts(db):
             slot_id INTEGER NOT NULL,
             evidence TEXT NOT NULL,
             PRIMARY KEY (show_id, order_id),
-            UNIQUE (show_id, slot_id),
-            FOREIGN KEY (show_id, order_id) REFERENCES orders(show_id, order_id)
+            UNIQUE (show_id, slot_id)
         )
     ''')
 

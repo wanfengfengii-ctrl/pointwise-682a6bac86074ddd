@@ -5,6 +5,8 @@ from http.server import ThreadingHTTPServer
 
 from device.clock import TickConflict, accept_fixed_order, advance_tick
 from device.install import InstallationConflict, UnknownInstallation, install_release
+from device.pilot import (PendingBeat, PilotConflict, arm_transfer, commit_transfer, pilot_status,
+                          prepare_transfer, register_pilot)
 from device.receipts import find_first_receipt
 from device.storage import initialize_device_database, open_device_database
 from program.releases import decode_release_snapshot
@@ -27,20 +29,48 @@ class DeviceRequestHandler(JsonHandler):
                     cue_id = identifier(body.get('cue_id'), 'cue_id')
                     slot_id = positive_integer(body.get('slot_id'), 'slot_id')
                     return 200, accept_fixed_order(db, show_id, release_id, order_id, cue_id, slot_id)
+                if method == 'POST' and action == ('pilot-registration',):
+                    return 200, self._register_pilot(db, show_id, body)
+                if method == 'POST' and action == ('transfer-verify',):
+                    return 200, self._transfer_verify(db, show_id, body)
                 if method == 'POST' and action == ('ticks',):
                     beat = positive_integer(body.get('beat'), 'beat')
-                    return 200, asdict(advance_tick(db, show_id, beat))
+                    try:
+                        return 200, asdict(advance_tick(db, show_id, beat))
+                    except PendingBeat as error:
+                        return 202, {'status': 'pending', 'beat': beat, 'message': str(error)}
+                if method == 'GET' and action == ('pilot',):
+                    return 200, pilot_status(db, show_id)
                 if method == 'GET' and len(action) == 2 and action[0] == 'receipts':
                     order_id = identifier(action[1], 'order_id')
                     receipt = find_first_receipt(db, show_id, order_id)
                     if receipt is None:
                         raise ApiError(404, 'receipt_not_found', 'there is no first receipt for this order')
                     return 200, asdict(receipt)
-        except (InstallationConflict, TickConflict) as error:
+        except (InstallationConflict, TickConflict, PilotConflict) as error:
             raise ApiError(409, 'conflict', str(error)) from error
         except UnknownInstallation as error:
             raise ApiError(404, 'not_installed', str(error)) from error
         return super().route(method, segments, body)
+
+    def _register_pilot(self, db, show_id, body):
+        release_id = positive_integer(body.get('release_id'), 'release_id')
+        order_id = identifier(body.get('order_id'), 'order_id')
+        cue_id = identifier(body.get('cue_id'), 'cue_id')
+        slot_id = positive_integer(body.get('slot_id'), 'slot_id')
+        role = identifier(body.get('role'), 'role')
+        return register_pilot(db, show_id, release_id, order_id, cue_id, slot_id, role)
+
+    def _transfer_verify(self, db, show_id, body):
+        transfer_id = identifier(body.get('transfer_id'), 'transfer_id')
+        phase = body.get('phase', 'prepare')
+        if phase == 'prepare':
+            return prepare_transfer(db, show_id, transfer_id)
+        if phase == 'arm':
+            return arm_transfer(db, show_id, transfer_id)
+        if phase == 'commit':
+            return commit_transfer(db, show_id, transfer_id)
+        raise ApiError(400, 'invalid_field', 'phase must be prepare, arm or commit')
 
     def _install(self, db, show_id, body):
         device_id = identifier(body.get('device_id'), 'device_id')

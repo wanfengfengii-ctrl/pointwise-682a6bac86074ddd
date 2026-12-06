@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from device.install import load_installation
 from device.output import TickOutput, fixed_vibration_at, read_tick_output, record_tick_output
+from device.pilot import PendingBeat, decide_finish_beat, load_pilot
 from device.receipts import DeviceFirstReceipt, receipts_formed_at, record_completed_receipt
 from device.storage import device_transaction
 
@@ -58,6 +59,12 @@ def advance_tick(db, show_id: str, beat: int) -> TickResult:
         if beat != show.current_beat + 1:
             raise TickConflict(f'expected beat {show.current_beat + 1}')
 
+        pilot = load_pilot(db, show_id)
+        if pilot is not None:
+            output, receipt = _advance_pilot_tick(db, show, pilot, beat)
+            db.execute('UPDATE installations SET current_beat = ? WHERE show_id = ?', (beat, show_id))
+            return TickResult(output, (receipt,) if receipt is not None else ())
+
         cue = next((candidate for candidate in show.release.cues
                     if candidate.start_beat <= beat <= candidate.end_beat), None)
         order = None
@@ -74,3 +81,28 @@ def advance_tick(db, show_id: str, beat: int) -> TickResult:
             receipt = record_completed_receipt(db, show, cue, order['order_id'])
         db.execute('UPDATE installations SET current_beat = ? WHERE show_id = ?', (beat, show_id))
         return TickResult(output, (receipt,) if receipt is not None else ())
+
+
+def _advance_pilot_tick(db, show, pilot, beat: int):
+    cue = show.release.cue_for(pilot.cue_id, pilot.slot_id)
+    is_slot_beat = cue is not None and cue.start_beat <= beat <= cue.end_beat
+    if not is_slot_beat:
+        return TickOutput(show.receipt.show_id, beat, None, None), None
+
+    if beat == pilot.finish_beat:
+        try:
+            vibration = decide_finish_beat(db, pilot, beat)
+        except PendingBeat:
+            # The beat stays unoccupied; the caller retries the same beat later.
+            raise
+    else:
+        vibration = fixed_vibration_at(cue, beat)
+
+    # Silent beats keep both order_id and vibration null, matching the tick ledger constraint.
+    order_id = pilot.order_id if vibration is not None else None
+    output = TickOutput(show.receipt.show_id, beat, order_id, vibration)
+    record_tick_output(db, output)
+    receipt = None
+    if vibration is not None and beat == cue.end_beat:
+        receipt = record_completed_receipt(db, show, cue, pilot.order_id)
+    return output, receipt

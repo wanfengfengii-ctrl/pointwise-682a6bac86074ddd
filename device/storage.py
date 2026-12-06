@@ -10,6 +10,8 @@ def open_device_database(path):
 
 
 def initialize_device_database(db):
+    from device.pilot import initialize_pilot
+
     db.executescript('''
         BEGIN IMMEDIATE;
         CREATE TABLE IF NOT EXISTS installations (
@@ -34,8 +36,7 @@ def initialize_device_database(db):
             order_id TEXT,
             vibration TEXT CHECK (vibration IN ('S', 'L')),
             CHECK ((order_id IS NULL) = (vibration IS NULL)),
-            PRIMARY KEY (show_id, beat),
-            FOREIGN KEY (show_id, order_id) REFERENCES fixed_orders(show_id, order_id)
+            PRIMARY KEY (show_id, beat)
         );
         CREATE TABLE IF NOT EXISTS first_receipts (
             show_id TEXT NOT NULL,
@@ -44,11 +45,12 @@ def initialize_device_database(db):
             evidence TEXT NOT NULL,
             PRIMARY KEY (show_id, order_id),
             UNIQUE (show_id, formed_at),
-            FOREIGN KEY (show_id, order_id) REFERENCES fixed_orders(show_id, order_id),
             FOREIGN KEY (show_id, formed_at) REFERENCES tick_outputs(show_id, beat)
         );
         COMMIT;
     ''')
+    with device_transaction(db):
+        initialize_pilot(db)
 
 
 @contextmanager

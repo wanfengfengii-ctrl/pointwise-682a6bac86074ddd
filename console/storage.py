@@ -20,6 +20,7 @@ def initialize_console_database(db):
     from archive.sealing import initialize_books
     from codebook.catalog import initialize_catalog
     from console.dispatch import initialize_orders
+    from console.pilot import initialize_pilot
     from console.receipts import initialize_received_receipts
     from console.shows import initialize_shows
     from program.planning import initialize_previews
@@ -32,4 +33,5 @@ def initialize_console_database(db):
         initialize_shows(db)
         initialize_orders(db)
         initialize_received_receipts(db)
+        initialize_pilot(db)
         initialize_books(db)
