@@ -1,0 +1,9 @@
+{
+  "symbols": {"short": "S", "long": "L", "reset": "R"},
+  "entrance": ["S", "L"],
+  "waiting": ["S", "S"],
+  "exit": ["L", "S"],
+  "with_reset": ["S", "R", "L", "S"],
+  "first_tick": {"beat": 1},
+  "held_tick": {"beat": 2}
+}

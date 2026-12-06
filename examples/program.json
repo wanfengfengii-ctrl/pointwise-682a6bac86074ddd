@@ -1,0 +1,6 @@
+{
+  "cues": [
+    {"cue_id": "入场", "window": {"start": 1, "end": 3}},
+    {"cue_id": "候场", "window": {"start": 2, "end": 5}}
+  ]
+}

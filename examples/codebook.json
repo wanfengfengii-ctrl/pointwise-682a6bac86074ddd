@@ -1,0 +1,7 @@
+{
+  "entries": [
+    {"cue_id": "入场", "code": "SL"},
+    {"cue_id": "候场", "code": "SS"},
+    {"cue_id": "散场", "code": "LS"}
+  ]
+}
